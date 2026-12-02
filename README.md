@@ -4,7 +4,7 @@ FastAPI service for the dashboard overview, transactions, product revenue, and C
 
 ## Start
 
-Put `MONGO_URI` in this repository's `.env`, then run from this folder:
+Copy `.env.example` to `.env`, replace the MongoDB and auth placeholders, then run from this folder:
 
 ```powershell
 uv run fastapi dev dashboard_app.py
@@ -23,8 +23,20 @@ To create the Render service, push this repository to a Git host, choose **New â
 The service environment is configured with these values; do not put production secrets in source files:
 
 - `MONGO_URI`: the MongoDB connection string, with network access enabled for the host.
-- `DASHBOARD_ORIGINS`: currently local development origins. After frontend deployment, replace these with the exact frontend origin(s), comma-separated.
+- `JWT_SECRET`: a private, random signing key with at least 32 characters.
+- `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD`: private values used once to create the first admin. The password must have at least 12 characters.
+- `DASHBOARD_ORIGINS`: the allowed local and deployed frontend origins, comma-separated.
 - `MONGO_DATABASE` and `MONGO_COLLECTION` are optional; they default to `Dashboard-DB` and `Transactions`.
+
+Copy `.env.example` to `.env` for local setup and replace its placeholders. Generate a signing key with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Set the three auth variables as private Render environment values before deploying. The API refuses to start without a valid JWT secret and an active administrator. The initial admin is created once; changing the environment password later will not overwrite an existing account.
+
+## Authentication and authorization
+
+- `POST /api/auth/login` accepts an email and password and returns a 30-minute HS256 JWT.
+- Send protected API requests with `Authorization: Bearer <accessToken>`.
+- `GET /api/auth/me` returns the signed-in administrator account.
+- Transactions, dashboard metrics, revenue breakdowns, and all dashboard page resource routes require an active administrator token. Health checks and login remain public.
+- Passwords are stored as PBKDF2-SHA256 hashes. Public registration is disabled; the initial admin is provisioned through environment values.
 
 After deploy, open `/health` on the service URL. It should return `database: connected`. To connect the local frontend, copy `Dashboard/.env.example` to `Dashboard/.env.local` and replace the example with the actual Render URL plus `/api`. Later, set the same `VITE_API_URL` in the frontend hosting settings and rebuild/redeploy the frontend. Vite reads it at build time.
 
@@ -47,6 +59,8 @@ The API stores dashboard records in the `Dashboard-DB.Transactions` collection b
 | `GET` | `/api/resources/{resource}/{id}` | Read one page record |
 | `PATCH` | `/api/resources/{resource}/{id}` | Update a page record |
 | `DELETE` | `/api/resources/{resource}/{id}` | Delete a page record |
+| `POST` | `/api/auth/login` | Sign in and receive an access token |
+| `GET` | `/api/auth/me` | Read the signed-in administrator account |
 | `GET` | `/health` | Service health |
 
 Page resource names are `products`, `reports`, `messages`, `team-performance`, `campaigns`, `customers`, `channels`, `orders`, `roles`, `billing`, `integrations`, `support`, `help-center`, and `settings`. These records are stored in `DashboardPageRecords` by default; `PAGE_RECORDS_COLLECTION` can override the collection name.

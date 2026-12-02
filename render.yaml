@@ -9,6 +9,14 @@ services:
     envVars:
       - key: MONGO_URI
         sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: INITIAL_ADMIN_EMAIL
+        sync: false
+      - key: INITIAL_ADMIN_PASSWORD
+        sync: false
+      - key: AUTH_USERS_COLLECTION
+        value: DashboardUsers
       - key: DASHBOARD_ORIGINS
         value: http://localhost:5173,http://127.0.0.1:5173,https://dashfront-6f6c.onrender.com
       - key: MONGO_DATABASE

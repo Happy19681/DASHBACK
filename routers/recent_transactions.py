@@ -3,13 +3,14 @@ import re
 from typing import Literal
 
 from bson import ObjectId
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pymongo import DESCENDING, ASCENDING
 
 from dashboard_database import collection
+from auth_security import require_admin
 from transaction_schemas import BulkDeleteRequest, TransactionCreate, TransactionUpdate
 
-router = APIRouter(prefix="/transactions", tags=["Transactions"])
+router = APIRouter(prefix="/transactions", tags=["Transactions"], dependencies=[Depends(require_admin)])
 money = lambda value: f"${value:,.2f}".rstrip("0").rstrip(".")
 
 

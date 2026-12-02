@@ -1,13 +1,22 @@
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pymongo.errors import PyMongoError
 
 from dashboard_database import client
-from routers import dashboard_overview, dashboard_pages, recent_transactions
+from auth_security import initialize_authentication
+from routers import authentication, dashboard_overview, dashboard_pages, recent_transactions
 
-app = FastAPI(title="Dashboard API", version="1.0.0")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    initialize_authentication()
+    yield
+
+
+app = FastAPI(title="Dashboard API", version="1.0.0", lifespan=lifespan)
 allowed_origins = [
     origin.strip()
     for origin in os.getenv(
@@ -28,6 +37,7 @@ app.add_middleware(
 app.include_router(recent_transactions.router, prefix="/api")
 app.include_router(dashboard_overview.router, prefix="/api")
 app.include_router(dashboard_pages.router, prefix="/api")
+app.include_router(authentication.router, prefix="/api")
 
 @app.get("/")
 def home():

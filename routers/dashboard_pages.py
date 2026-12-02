@@ -4,12 +4,13 @@ from math import isfinite
 from urllib.parse import urlparse
 
 from bson import ObjectId
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
+from auth_security import require_admin
 from dashboard_database import page_records
 from page_resource_schemas import PAGE_RESOURCES
 
-router = APIRouter(prefix="/resources", tags=["Dashboard pages"])
+router = APIRouter(prefix="/resources", tags=["Dashboard pages"], dependencies=[Depends(require_admin)])
 SEARCHABLE_TYPES = {"text", "textarea", "email", "url", "select", "date"}
 
 

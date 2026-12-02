@@ -1,11 +1,12 @@
 from calendar import monthrange
 from datetime import date, datetime, time, timedelta, timezone
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
+from auth_security import require_admin
 from dashboard_database import collection
 
-router = APIRouter(prefix="/dashboard", tags=["Dashboard overview"])
+router = APIRouter(prefix="/dashboard", tags=["Dashboard overview"], dependencies=[Depends(require_admin)])
 
 
 def period_bounds(period: str, selected: date) -> tuple[datetime, datetime, datetime, datetime]:
