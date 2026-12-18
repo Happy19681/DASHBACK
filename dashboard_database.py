@@ -15,3 +15,16 @@ db = client[os.getenv("MONGO_DATABASE", "Dashboard-DB")]
 collection = db[os.getenv("MONGO_COLLECTION", "Transactions")]
 page_records = db[os.getenv("PAGE_RECORDS_COLLECTION", "DashboardPageRecords")]
 auth_users = db[os.getenv("AUTH_USERS_COLLECTION", "DashboardUsers")]
+messages = db[os.getenv("MESSAGES_COLLECTION", "DashboardMessages")]
+system_settings = db[os.getenv("SYSTEM_SETTINGS_COLLECTION", "DashboardSettings")]
+
+
+def initialize_dashboard_data() -> None:
+    """Add indexes used by the dashboard's most common reads and relationships."""
+    collection.create_index([("date", -1)])
+    collection.create_index([("productId", 1)])
+    collection.create_index([("customerId", 1)])
+    page_records.create_index([("resource", 1), ("updatedAt", -1)])
+    page_records.create_index([("resource", 1), ("productId", 1)])
+    page_records.create_index([("resource", 1), ("customerId", 1)])
+    messages.create_index([("customerId", 1), ("createdAt", 1)])

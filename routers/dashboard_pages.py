@@ -7,11 +7,12 @@ from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from auth_security import require_admin
-from dashboard_database import page_records
+from dashboard_database import collection, messages, page_records, system_settings
 from page_resource_schemas import PAGE_RESOURCES
 
 router = APIRouter(prefix="/resources", tags=["Dashboard pages"], dependencies=[Depends(require_admin)])
 SEARCHABLE_TYPES = {"text", "textarea", "email", "url", "select", "date"}
+REFERENCE_RESOURCES = {"customerId": "customers", "productId": "products"}
 
 
 def resource_schema(resource: str) -> dict:
@@ -36,7 +37,19 @@ def validate_values(resource: str, values: dict, partial: bool = False) -> dict:
         if value is None:
             raise HTTPException(status_code=422, detail=f"{key} cannot be null")
         kind = rules["type"]
-        if kind in {"text", "textarea", "email", "url", "select", "date"}:
+        if kind == "reference":
+            if not isinstance(value, str) or not ObjectId.is_valid(value):
+                raise HTTPException(status_code=422, detail=f"{key} must reference an existing record")
+            target_resource = REFERENCE_RESOURCES[key]
+            target = page_records.find_one({"_id": ObjectId(value), "resource": target_resource})
+            if target is None:
+                raise HTTPException(status_code=422, detail=f"Choose an existing {target_resource[:-1]}")
+            cleaned[key] = ObjectId(value)
+            if key == "customerId":
+                cleaned["customer"] = target["name"]
+            elif key == "productId":
+                cleaned["product"] = target["name"]
+        elif kind in {"text", "textarea", "email", "url", "select", "date"}:
             if not isinstance(value, str):
                 raise HTTPException(status_code=422, detail=f"{key} must be text")
             value = value.strip()
@@ -62,7 +75,8 @@ def validate_values(resource: str, values: dict, partial: bool = False) -> dict:
                 raise HTTPException(status_code=422, detail=f"Invalid number for {key}")
             if value < 0:
                 raise HTTPException(status_code=422, detail=f"{key} cannot be negative")
-        cleaned[key] = value
+        if kind != "reference":
+            cleaned[key] = value
     return cleaned
 
 
@@ -72,7 +86,11 @@ def serialize(document: dict) -> dict:
         "resource": document["resource"],
         "createdAt": document["createdAt"].isoformat(),
         "updatedAt": document["updatedAt"].isoformat(),
-        **{key: value for key, value in document.items() if key not in {"_id", "resource", "createdAt", "updatedAt"}},
+        **{
+            key: str(value) if isinstance(value, ObjectId) else value
+            for key, value in document.items()
+            if key not in {"_id", "resource", "createdAt", "updatedAt"}
+        },
     }
 
 
@@ -93,19 +111,33 @@ def list_page_records(
     query: dict = {"resource": resource}
     if search and search.strip():
         terms = search.strip().split()
-        searchable_fields = [key for key, rule in schema.items() if rule["type"] in SEARCHABLE_TYPES]
+        searchable_fields = []
+        for key, rule in schema.items():
+            if rule["type"] in SEARCHABLE_TYPES:
+                searchable_fields.append(key)
+            elif rule["type"] == "reference":
+                searchable_fields.append("customer" if key == "customerId" else "product")
         query["$and"] = [
             {"$or": [{key: {"$regex": re.escape(term), "$options": "i"}} for key in searchable_fields]}
             for term in terms
         ]
     total = page_records.count_documents(query)
     rows = page_records.find(query).sort("updatedAt", -1).skip(skip).limit(limit)
-    return {"resource": resource, "total": total, "skip": skip, "limit": limit, "records": [serialize(row) for row in rows]}
+    records = [serialize(row) for row in rows]
+    if resource == "products":
+        settings = system_settings.find_one({"_id": "dashboard"}) or {}
+        threshold = settings.get("lowStockThreshold", 5)
+        for record in records:
+            record["lowStock"] = record.get("stock", 0) <= threshold
+    return {"resource": resource, "total": total, "skip": skip, "limit": limit, "records": records}
 
 
 @router.post("/{resource}", status_code=201)
 def create_page_record(resource: str, payload: dict):
     values = validate_values(resource, payload)
+    if resource == "orders":
+        product = page_records.find_one({"_id": values["productId"], "resource": "products"})
+        values["amount"] = float(product["price"]) * values["quantity"]
     now = datetime.now(timezone.utc)
     document = {"resource": resource, "createdAt": now, "updatedAt": now, **values}
     result = page_records.insert_one(document)
@@ -127,10 +159,21 @@ def get_page_record(resource: str, record_id: str):
 @router.patch("/{resource}/{record_id}")
 def update_page_record(resource: str, record_id: str, payload: dict):
     resource_schema(resource)
+    object_id = parse_id(record_id)
+    existing = page_records.find_one({"_id": object_id, "resource": resource})
+    if existing is None:
+        raise HTTPException(status_code=404, detail="Record not found")
     updates = validate_values(resource, payload, partial=True)
     if not updates:
         raise HTTPException(status_code=400, detail="Provide at least one field to update")
-    object_id = parse_id(record_id)
+    if resource == "orders" and ({"productId", "quantity"} & updates.keys()):
+        product_id = updates.get("productId", existing.get("productId"))
+        quantity = updates.get("quantity", existing.get("quantity"))
+        if product_id is not None and quantity is not None:
+            product = page_records.find_one({"_id": product_id, "resource": "products"})
+            if product is None:
+                raise HTTPException(status_code=422, detail="Choose an existing product")
+            updates["amount"] = float(product["price"]) * quantity
     updates["updatedAt"] = datetime.now(timezone.utc)
     result = page_records.update_one({"_id": object_id, "resource": resource}, {"$set": updates})
     if not result.matched_count:
@@ -141,7 +184,19 @@ def update_page_record(resource: str, record_id: str, payload: dict):
 @router.delete("/{resource}/{record_id}")
 def delete_page_record(resource: str, record_id: str):
     resource_schema(resource)
-    result = page_records.delete_one({"_id": parse_id(record_id), "resource": resource})
+    object_id = parse_id(record_id)
+    if resource == "products" and (
+        collection.find_one({"productId": object_id})
+        or page_records.find_one({"resource": "orders", "productId": object_id})
+    ):
+        raise HTTPException(status_code=409, detail="This product is linked to transactions or orders. Remove those records first.")
+    if resource == "customers" and (
+        collection.find_one({"customerId": object_id})
+        or page_records.find_one({"resource": "orders", "customerId": object_id})
+        or messages.find_one({"customerId": object_id})
+    ):
+        raise HTTPException(status_code=409, detail="This customer is linked to transactions, orders, or messages. Remove those records first.")
+    result = page_records.delete_one({"_id": object_id, "resource": resource})
     if not result.deleted_count:
         raise HTTPException(status_code=404, detail="Record not found")
     return {"deleted": True, "id": record_id}

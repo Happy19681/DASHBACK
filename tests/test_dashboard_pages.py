@@ -90,7 +90,17 @@ class DashboardPageCrudTests(unittest.TestCase):
     def test_every_page_resource_supports_create_read_update_list_and_delete(self):
         for resource, schema in PAGE_RESOURCES.items():
             with self.subTest(resource=resource), patch.object(dashboard_pages, "page_records", MemoryCollection()):
+                if resource == "orders":
+                    customer = dashboard_pages.page_records.insert_one({
+                        "resource": "customers", "name": "Test Customer", "status": "Active",
+                    })
+                    product = dashboard_pages.page_records.insert_one({
+                        "resource": "products", "name": "Test Product", "price": 10, "stock": 5, "status": "Active",
+                    })
                 values = valid_values(schema)
+                if resource == "orders":
+                    values["customerId"] = str(customer.inserted_id)
+                    values["productId"] = str(product.inserted_id)
                 created = dashboard_pages.create_page_record(resource, values)["record"]
                 record_id = created["id"]
                 self.assertEqual(dashboard_pages.get_page_record(resource, record_id)["record"]["id"], record_id)

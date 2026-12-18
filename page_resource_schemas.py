@@ -15,10 +15,6 @@ PAGE_RESOURCES = {
         "title": field("text", True), "period": field("select", True, ("Daily", "Weekly", "Monthly", "Yearly")),
         "description": field("textarea"), "status": field("select", True, ("Saved", "Draft")),
     },
-    "messages": {
-        "subject": field("text", True), "recipient": field("text", True),
-        "message": field("textarea", True), "status": field("select", True, ("Unread", "Read", "Archived")),
-    },
     "team-performance": {
         "name": field("text", True), "role": field("text", True),
         "sales": field("number", True), "target": field("number", True),
@@ -39,9 +35,9 @@ PAGE_RESOURCES = {
         "url": field("url"), "status": field("select", True, ("Connected", "Paused", "Disconnected")),
     },
     "orders": {
-        "orderNumber": field("text", True), "customer": field("text", True),
-        "product": field("text", True), "quantity": field("integer", True),
-        "amount": field("number", True), "status": field("select", True, ("Pending", "Processing", "Completed", "Cancelled")),
+        "orderNumber": field("text", True), "customerId": field("reference", True),
+        "productId": field("reference", True), "quantity": field("integer", True),
+        "status": field("select", True, ("Pending", "Processing", "Completed", "Cancelled")),
         "date": field("date", True),
     },
     "roles": {
@@ -67,9 +63,5 @@ PAGE_RESOURCES = {
     "help-center": {
         "title": field("text", True), "category": field("text", True),
         "content": field("textarea", True), "status": field("select", True, ("Draft", "Published")),
-    },
-    "settings": {
-        "key": field("text", True), "value": field("textarea", True),
-        "description": field("textarea"),
     },
 }

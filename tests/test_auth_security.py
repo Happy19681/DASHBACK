@@ -10,7 +10,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 
 import auth_security
 from dashboard_app import app
-from routers import authentication, dashboard_overview, dashboard_pages, recent_transactions
+from routers import authentication, dashboard_overview, dashboard_pages, messages, recent_transactions, system_settings
 
 
 class MemoryUsers:
@@ -113,7 +113,13 @@ class AuthenticationTests(unittest.TestCase):
         self.assertEqual(fake_users.indexes, [("email", True), ("email", True)])
 
     def test_business_routers_all_require_admin_jwt(self):
-        for router in (dashboard_pages.router, recent_transactions.router, dashboard_overview.router):
+        for router in (
+            dashboard_pages.router,
+            recent_transactions.router,
+            dashboard_overview.router,
+            messages.router,
+            system_settings.router,
+        ):
             with self.subTest(router=router.prefix):
                 self.assertTrue(any(
                     dependency.dependency is auth_security.require_admin
@@ -128,6 +134,10 @@ class AuthenticationTests(unittest.TestCase):
             ("/api/transactions", "get"),
             ("/api/dashboard/metrics", "get"),
             ("/api/resources/{resource}", "post"),
+            ("/api/messages/conversations", "get"),
+            ("/api/messages/{customer_id}", "post"),
+            ("/api/settings", "get"),
+            ("/api/settings", "patch"),
         ):
             with self.subTest(path=path, method=method):
                 self.assertEqual(schema["paths"][path][method]["security"], [{"HTTPBearer": []}])
